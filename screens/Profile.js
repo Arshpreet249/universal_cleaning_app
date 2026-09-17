@@ -1,3 +1,4 @@
+
 import React, { useState, useContext } from 'react'
 import {
   View,
@@ -14,10 +15,14 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
 import { AuthContext } from '../context/AuthContext'
 
-// Days remaining until scheduled deletion
-const getDaysRemaining = (scheduledDate) => {
-  if (!scheduledDate) return null
-  const target = new Date(scheduledDate).getTime()
+// Deletion happens 6 days after the request was made
+const DELETION_GRACE_DAYS = 6
+
+// Days remaining until permanent deletion, computed from the request timestamp
+const getDaysRemaining = (requestedAt) => {
+  if (!requestedAt) return null
+  const requested = new Date(requestedAt).getTime()
+  const target = requested + DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000
   const now = Date.now()
   const diffMs = target - now
   if (diffMs <= 0) return 0
@@ -34,13 +39,22 @@ export default function Profile() {
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
 
-  // ⚠️ swap these field names for whatever your backend actually returns
-  const deletionPending = user?.user?.deletion_requested === true
-  const deletionScheduledAt = user?.user?.deletion_scheduled_at
-  const daysRemaining = getDaysRemaining(deletionScheduledAt)
-    console.log('PROFILE user:', JSON.stringify(user, null, 2))
-  console.log('PROFILE deletionPending:', deletionPending)
-  console.log('PROFILE deletionScheduledAt:', deletionScheduledAt)
+  // Local override so the banner updates instantly, even if AuthContext's
+  // `user` object doesn't get refreshed right after delete/cancel calls.
+  // null = defer to whatever `user` says; true/false = force it locally.
+  const [localDeletionOverride, setLocalDeletionOverride] = useState(null)
+  const [localRequestedAtOverride, setLocalRequestedAtOverride] = useState(null)
+
+  // These match the actual API response fields
+  const deletionPending =
+    localDeletionOverride !== null
+      ? localDeletionOverride
+      : user?.user?.applied_for_account_deletion === true
+  const deletionRequestedAt =
+    localRequestedAtOverride !== null
+      ? localRequestedAtOverride
+      : user?.user?.deletion_requested_at
+  const daysRemaining = getDaysRemaining(deletionRequestedAt)
 
   const MenuItem = ({ icon, title, subtitle, onPress, danger }) => (
     <TouchableOpacity
@@ -67,35 +81,38 @@ export default function Profile() {
     setError('')
   }
 
-const handleConfirmDelete = async () => {
-  if (!password) {
-    setError('Please enter your password')
-    return
+  const handleConfirmDelete = async () => {
+    if (!password) {
+      setError('Please enter your password')
+      return
+    }
+    setProcessing(true)
+    setError('')
+
+    const result = await deleteAccount(password)
+
+    setProcessing(false)
+
+    if (result.success) {
+      // Show the banner right away, without waiting on context/user refresh
+      setLocalDeletionOverride(true)
+      setLocalRequestedAtOverride(result.deletion_requested_at || new Date().toISOString())
+      closeModals()
+      Alert.alert(
+        'Deletion Requested',
+        'Your account is scheduled for deletion in 6 days. You can cancel anytime before then.'
+      )
+    } else if (result.alreadyScheduled) {
+      setLocalDeletionOverride(true)
+      closeModals()
+      Alert.alert(
+        'Deletion Already Pending',
+        'Your account already has a deletion scheduled. You can cancel it from the banner below.'
+      )
+    } else {
+      setError(result.error || 'Something went wrong. Please try again.')
+    }
   }
-  setProcessing(true)
-  setError('')
-
-  const result = await deleteAccount(password)
-  console.log('Delete Account Result:', result)
-
-  setProcessing(false)
-
-  if (result.success) {
-    closeModals()
-    Alert.alert(
-      'Deletion Requested',
-      'Your account is scheduled for deletion in 6 days. You can cancel anytime before then.'
-    )
-  } else if (result.alreadyScheduled) {
-    closeModals()
-    Alert.alert(
-      'Deletion Already Pending',
-      'Your account already has a deletion scheduled. You can cancel it from the banner below.'
-    )
-  } else {
-    setError(result.error || 'Something went wrong. Please try again.')
-  }
-}
 
   const handleConfirmCancel = async () => {
     if (!password) {
@@ -110,6 +127,9 @@ const handleConfirmDelete = async () => {
     setProcessing(false)
 
     if (result.success) {
+      // Hide the banner right away, without waiting on context/user refresh
+      setLocalDeletionOverride(false)
+      setLocalRequestedAtOverride(null)
       closeModals()
       Alert.alert('Deletion Cancelled', 'Your account deletion request has been cancelled.')
     } else {

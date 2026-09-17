@@ -176,7 +176,7 @@ const Auth = () => {
       })
 
       const data = await res.json()
-      // console.log(res.ok)
+      console.log("LOGIN RESPONSE:", data)
 
       if (res.ok) {
         // Alert.alert('Success', 'Login successful')
