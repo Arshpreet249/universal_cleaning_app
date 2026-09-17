@@ -789,15 +789,26 @@ const Home = () => {
                           </Text>
 
                           {/* 🔥 GLASS PROMO CODE */}
-                          <BlurView
+                          {/* <BlurView
                             intensity={40}
                             tint="light"
-                            className="mt-4 self-start px-4 py-2 rounded-xl border border-white/30 overflow-hidden"
-                          >
-                            <Text className="text-white font-bold tracking-widest text-sm">
+                            className="mt-4 self-start p-5  rounded-xl border border-white/30 overflow-hidden"
+                          > */}
+                            {/* <Text className="text-white font-bold tracking-widest text-3xl">
                               {promo.promo_code}
-                            </Text>
-                          </BlurView>
+                            </Text> */}
+                          {/* </BlurView> */}
+<View className="mt-4 self-start rounded-xl overflow-hidden border border-white/30">
+  <BlurView
+    intensity={50}
+    tint="dark"
+    className=""
+  >
+    <Text className="text-white font-bold tracking-widest text-xl py-2 px-2">
+      {promo.promo_code}
+    </Text>
+  </BlurView>
+</View>
 
                         </View>
 
