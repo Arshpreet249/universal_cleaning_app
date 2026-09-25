@@ -1152,7 +1152,7 @@ const Home = () => {
                     try {
                       await Share.share({
                         message:
-                          'Download this amazing app 🚀\n\nhttps://yourapp.link',
+                          'Download this amazing app 🚀\n\nhttps://apps.apple.com/in/app/universal-hra/id6786292064',
                       });
                     } catch (error) {
                       console.log(error);

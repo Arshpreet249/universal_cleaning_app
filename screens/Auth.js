@@ -1,4 +1,4 @@
-import React, { useState, useRef, useContext } from 'react'
+import React, { useState, useRef, useContext, useEffect } from 'react'
 import {
   View,
   Text,
@@ -53,6 +53,29 @@ const Auth = () => {
   const [referralValid, setReferralValid] = useState(null)
   const [refLoading, setRefLoading] = useState(false)
   const [refUser, setRefUser] = useState(null)
+  const [resendTimer, setResendTimer] = useState(0)
+  const timerRef = useRef(null)
+
+  const startResendTimer = () => {
+    setResendTimer(30)
+    if (timerRef.current) clearInterval(timerRef.current)
+    timerRef.current = setInterval(() => {
+      setResendTimer(prev => {
+        if (prev <= 1) {
+          clearInterval(timerRef.current)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current)
+    }
+  }, [])
+
 
   const handleChange = (key, value) => {
     setFormData(prev => ({ ...prev, [key]: value }))
@@ -106,7 +129,7 @@ const Auth = () => {
       })
 
       const data = await res.json()
-      // console.log("data>>>>>>>>>>>>>>>>>>>>", data)
+      console.log("data>>>>>>>>>>>>>>>>>>>>", data)
 
       if (res.ok) {
         Alert.alert('Success', 'OTP sent to email')
@@ -115,7 +138,7 @@ const Auth = () => {
         Alert.alert('Error', data.error)
       }
     } catch {
-      // console.log('REGISTER ERROR:', error)
+      console.log('REGISTER ERROR:', error)
       Alert.alert('Error', 'Registration failed')
     }
     setLoading(false)
@@ -140,7 +163,7 @@ const Auth = () => {
       })
 
       const data = await res.json()
-      // console.log("REF VERIFY:", data)
+      console.log("REF VERIFY:", data)
 
       if (res.ok) {
         setReferralValid(true)
@@ -155,7 +178,7 @@ const Auth = () => {
       }
 
     } catch (error) {
-      // console.log('REF ERROR:', error)
+      console.log('REF ERROR:', error)
       Alert.alert('Error', error.message || 'Verification failed')
     }
 
@@ -179,13 +202,13 @@ const Auth = () => {
       console.log("LOGIN RESPONSE:", data)
 
       if (res.ok) {
-        // Alert.alert('Success', 'Login successful')
+        Alert.alert('Success', 'Login successful')
 
         await AsyncStorage.setItem('user', JSON.stringify(data))
         setUser(data)
         setToken(data?.access_token)
         setCartCount(data.user.cart_count)
-        // console.log(data)
+        console.log(data)
         navigation.replace('Main', {
           screen: 'Home'
         })
@@ -194,7 +217,7 @@ const Auth = () => {
         Alert.alert('Error', data.error)
       }
     } catch (error) {
-      // console.log('LOGIN ERROR 👉', error)   // 
+      console.log('LOGIN ERROR 👉', error)   // 
       Alert.alert('Error', 'Login failed')
     }
     setLoading(false)
@@ -220,7 +243,7 @@ const Auth = () => {
       })
 
       const data = await res.json()
-      // console.log("data otp", data)
+      console.log("data otp", data)
 
       if (res.ok) {
         Alert.alert('Success', 'Account verified')
@@ -230,14 +253,15 @@ const Auth = () => {
       }
     } catch {
       Alert.alert('Error', 'OTP failed')
-      // console.log('eror', error)
+      console.log('eror', error)
     }
     setLoading(false)
   }
 
 
-  const handleResendOtp = async () => {
-    if (!formData.email) {
+  const handleResendOtp = async (emailOverride) => {
+    const emailToUse = emailOverride || formData.email
+    if (!emailToUse) {
       return Alert.alert('Error', 'Email is required')
     }
 
@@ -247,11 +271,11 @@ const Auth = () => {
       const res = await fetch(`${REACT_APP_HOST_API_URL}/auth/resend-otp/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: formData.email }),
+        body: JSON.stringify({ email: emailToUse }),
       })
 
       const data = await res.json()
-      // console.log("RESEND OTP:", data)
+      console.log("RESEND OTP:", data)
 
       if (res.ok) {
         Alert.alert('Success', data.message || "OTP resent successfully")
@@ -260,7 +284,7 @@ const Auth = () => {
       }
 
     } catch (error) {
-      // console.log("RESEND ERROR:", error)
+      console.log("RESEND ERROR:", error)
       Alert.alert('Error', error.message || "Error resending OTP")
     }
 
@@ -285,6 +309,7 @@ const Auth = () => {
       if (res.ok) {
         Alert.alert('Success', 'OTP sent')
         setStep('reset')
+        startResendTimer()
       } else {
         Alert.alert('Error', data.error)
       }
@@ -315,23 +340,23 @@ const Auth = () => {
           email: resetData.email,
           otp_code: Number(otpValue),
           new_password: resetData.new_password,
-           confirm_password: resetData.confirm_password
+          confirm_password: resetData.confirm_password
         })
       })
 
       const data = await res.json()
-      // console.log("reset password", data)
+      console.log("reset password", data)
 
       if (res.ok) {
         Alert.alert('Success', 'Password reset successful')
         setStep('login')
       } else {
         Alert.alert('Error', data.error)
-        // console.log(data.error)
+        console.log(data.error)
       }
     } catch {
       Alert.alert('Error', 'Reset failed')
-      // console.log(error)
+      console.log(error)
     }
     setLoading(false)
   }
@@ -506,7 +531,8 @@ const Auth = () => {
 
               {/* RESEND OTP */}
               <TouchableOpacity
-                onPress={handleResendOtp}
+                // onPress={handleResendOtp}
+                onPress={() => handleResendOtp(formData.email)}
                 disabled={loading}
                 style={{ marginTop: 15 }}
               >
@@ -533,14 +559,34 @@ const Auth = () => {
                 }
               />
 
-              <TouchableOpacity className='bg-primary px-1 py-3 rounded-2xl mt-3 items-center ' onPress={handleForgotPassword}>
+              {/* <TouchableOpacity 
+              className='bg-primary px-1 py-3 rounded-2xl mt-3 items-center '
+               onPress={handleForgotPassword}>
                 {loading ? <ActivityIndicator color="#fff" /> :
                   <Text style={styles.buttonText}>Send OTP</Text>}
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleResendOtp} disabled={loading}>
+              <TouchableOpacity 
+              onPress={() => handleResendOtp(formData.email)} disabled={loading}>
                 <Text style={{ color: '#2563EB', textAlign: 'center', marginTop: 10 }}>
                   Resend OTP
                 </Text>
+              </TouchableOpacity> */}
+              <TouchableOpacity
+                className='bg-primary px-1 py-3 rounded-2xl mt-3 items-center'
+                disabled={loading || resendTimer > 0}
+                style={{ opacity: resendTimer > 0 ? 0.6 : 1 }}
+                onPress={() => {
+                  if (resendTimer > 0) return
+                  if (resendTimer === 0 && step === 'forgot') {
+                    // first send or cooldown expired
+                    handleForgotPassword()
+                  }
+                }}
+              >
+                {loading ? <ActivityIndicator color="#fff" /> :
+                  <Text style={styles.buttonText}>
+                    {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Send OTP'}
+                  </Text>}
               </TouchableOpacity>
             </>
           )}
@@ -578,7 +624,8 @@ const Auth = () => {
 
               {/* ✅ RESEND BUTTON */}
               <TouchableOpacity
-                onPress={handleResendOtp}
+                // onPress={handleResendOtp}
+                onPress={() => handleResendOtp(resetData.email)}
                 disabled={loading}
                 style={{ marginBottom: 10 }}
               >
