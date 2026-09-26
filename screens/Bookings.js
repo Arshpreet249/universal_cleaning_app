@@ -19,32 +19,139 @@ import DateTimePickerModal from 'react-native-modal-datetime-picker'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
 
-const getStatusTextColor = (status) => {
+// 🔥 HOW LONG (IN HOURS) AFTER A BOOKING IS CREATED THAT THE USER MAY STILL EDIT IT
+const EDIT_WINDOW_HOURS = 2
+
+// 🔥 STATUS PALETTE AS A PILL/BADGE FOR CLEANER SCANNING AT A GLANCE
+const getStatusBadgeStyle = (status) => {
   switch (status?.toLowerCase()) {
     case 'completed':
     case 'succeeded':
-      return 'text-[#28a745] font-semibold'
-
+      return { bg: 'bg-green-50', text: 'text-[#28a745]' }
     case 'cancelled':
     case 'rejected':
     case 'failed':
-      return 'text-[#dc3545] font-semibold'
-
+      return { bg: 'bg-red-50', text: 'text-[#dc3545]' }
     case 'pending':
-      return 'text-[#6c757d] font-semibold'
-
+      return { bg: 'bg-gray-100', text: 'text-[#6c757d]' }
     case 'accepted':
-      return 'text-[#007bff] font-semibold'
-
+      return { bg: 'bg-blue-50', text: 'text-[#007bff]' }
     case 'assigned':
-      return 'text-[#af51af] font-semibold'
-
+      return { bg: 'bg-purple-50', text: 'text-[#af51af]' }
     case 'initiated':
-      return 'text-[#f39c12] font-semibold'
-
+      return { bg: 'bg-orange-50', text: 'text-[#f39c12]' }
     default:
-      return 'text-gray-500'
+      return { bg: 'bg-gray-100', text: 'text-gray-500' }
   }
+}
+
+const StatusBadge = ({ status }) => {
+  const { bg, text } = getStatusBadgeStyle(status)
+  return (
+    <View className={`self-start px-2.5 py-1 rounded-full ${bg}`}>
+      <Text className={`text-xs font-semibold ${text}`}>{status || 'N/A'}</Text>
+    </View>
+  )
+}
+
+// 🔥 SOLID DOT COLOR FOR THE SMALL "Payment: ●  Status" INLINE INDICATOR
+const getStatusDotColor = (status) => {
+  switch (status?.toLowerCase()) {
+    case 'completed':
+    case 'succeeded':
+      return '#28a745'
+    case 'cancelled':
+    case 'rejected':
+    case 'failed':
+      return '#dc3545'
+    case 'pending':
+      return '#6c757d'
+    case 'accepted':
+      return '#007bff'
+    case 'assigned':
+      return '#af51af'
+    case 'initiated':
+      return '#f39c12'
+    default:
+      return '#9ca3af'
+  }
+}
+
+// 🔥 ONE "STAT" COLUMN (small uppercase label + bold value) USED IN THE
+// DATE / TIME / BOOKED-ON ROW SO ALL CARDS SHARE THE SAME CLEAN RHYTHM
+const StatCol = ({ label, value, valueNode }) => (
+  <View className="flex-1">
+    <Text className="text-[10px] font-semibold text-gray-400 tracking-wide mb-1">
+      {label}
+    </Text>
+    {valueNode ? valueNode : (
+      <Text className="text-sm font-semibold text-gray-800" numberOfLines={1}>
+        {value}
+      </Text>
+    )}
+  </View>
+)
+
+const StatDivider = () => <View className="w-px bg-gray-100 mx-3" />
+
+// 🔥 SMALL LABEL/VALUE ROW USED INSIDE THE EXPANDED "DETAILS" PANEL
+const DetailRow = ({ label, value }) => (
+  <View className="mb-3">
+    <Text className="text-[10px] font-semibold text-gray-400 tracking-wide mb-1">
+      {label}
+    </Text>
+    <Text className="text-sm text-gray-700">{value}</Text>
+  </View>
+)
+
+// 🔥 OUTLINED PILL BUTTON (Edit / Download Invoice / Update Feedback)
+const PillButton = ({ label, onPress, disabled, filled }) => (
+  <TouchableOpacity
+    onPress={onPress}
+    disabled={disabled}
+    className={`px-4 py-2 rounded-xl border mr-3 ${
+      filled
+        ? 'bg-secondary border-secondary'
+        : disabled
+          ? 'border-gray-200'
+          : 'border-secondary'
+    }`}
+  >
+    <Text
+      className={`text-sm font-semibold ${
+        filled ? 'text-white' : disabled ? 'text-gray-300' : 'text-secondary'
+      }`}
+    >
+      {label}
+    </Text>
+  </TouchableOpacity>
+)
+
+// 🔥 GENERIC DATE+TIME FORMATTER (USED FOR "Booked On", FEEDBACK TIMESTAMPS, ETC.)
+const formatDateTime = (dateStr) => {
+  if (!dateStr) return 'N/A'
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return 'N/A'
+  return d.toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
+}
+
+// 🔥 EDIT WINDOW — USER CAN EDIT A BOOKING FOR EDIT_WINDOW_HOURS AFTER IT WAS CREATED
+// (i.e. after the transaction/booking was made), THEN THE EDIT BUTTON LOCKS
+const getEditWindow = (transaction) => {
+  const createdAt = transaction?.created_at
+  if (!createdAt) return { canEdit: false, deadline: null }
+
+  const created = new Date(createdAt)
+  const deadline = new Date(created.getTime() + EDIT_WINDOW_HOURS * 60 * 60 * 1000)
+
+  return { canEdit: new Date() < deadline, deadline }
 }
 
 // 🔥 GROUP APPOINTMENTS THAT SHARE A related_appointments ID (PACKAGE BOOKINGS)
@@ -579,22 +686,7 @@ const Bookings = () => {
     })
   }
   const formatFeedbackDate = (createdAt, updatedAt) => {
-    const dateStr = updatedAt || createdAt
-
-    if (!dateStr) return 'N/A'
-
-    const d = new Date(dateStr)
-
-    if (isNaN(d.getTime())) return 'N/A'
-
-    return d.toLocaleString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    })
+    return formatDateTime(updatedAt || createdAt)
   }
 
   const formatTime = (timeStr) => {
@@ -697,89 +789,78 @@ const Bookings = () => {
               ?.split('Package:')[0]
               ?.trim() || 'No notes'
 
+            const packageStartDate = firstItem.package_start_date
+              ? new Date(firstItem.package_start_date).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })
+              : new Date(firstItem.start_from).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })
+
+            const packageCreatedDisplay = formatDateTime(txn?.created_at)
+
             return (
               <View
                 key={groupKey}
                 className="bg-white mb-5 p-4 rounded-2xl shadow shadow-slate-200"
               >
-                {/* TITLE + PAYMENT STATUS */}
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-gray-900 font-semibold text-base">
-                    {firstItem.title}
-                  </Text>
-
+                {/* HEADER — title, a "Package" subtitle so it reads differently from a single booking, and overall payment status */}
+                <View className="flex-row justify-between items-start">
+                  <View className="flex-1 pr-3">
+                    <Text
+                      className="text-gray-900 font-bold text-base"
+                      numberOfLines={1}
+                    >
+                      {firstItem.title}
+                    </Text>
+                    <Text className="text-gray-400 text-xs mt-0.5">
+                      Package • {totalSessions} sessions
+                    </Text>
+                  </View>
+                  <StatusBadge status={groupPaymentStatus} />
                 </View>
 
                 {/* PRICE */}
-                <View className="flex-row justify-between items-center mt-4">
+                <View className="mt-4 pb-4 border-b border-gray-100">
                   {shouldShowAmount && formattedAmount && (
-                    <Text className="text-2xl font-bold text-secondary">
+                    <Text className="text-2xl font-bold text-gray-900">
                       ${formattedAmount}
                     </Text>
                   )}
                 </View>
 
-
-
-                {/* PACKAGE START DATE | SESSIONS | PAYMENT STATUS — WHOLE PACKAGE, NOT PER SESSION */}
-                <View className="mt-4">
-                  <View className="flex-row justify-between pt-2 ">
-                    <Text className="text-gray-400 text-xs w-[45%]">Start date</Text>
-                    <Text className="text-gray-400 text-xs w-[25%]">Sessions</Text>
-                    <Text className="text-gray-400 text-xs w-[30%]">Payment</Text>
-                  </View>
-
-                  {(() => {
-                    const packageStartDate = firstItem.package_start_date
-                      ? new Date(firstItem.package_start_date).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                      : new Date(firstItem.start_from).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-
-                    return (
-                      <View className="flex-row justify-between items-center py-2 ">
-                        <Text className="text-gray-700 text-sm w-[45%]">
-                          {packageStartDate}
-                        </Text>
-                        <Text className="text-gray-700 text-sm w-[25%]">
-                          {totalSessions}
-                        </Text>
-                        <Text
-                          className={`text-sm w-[30%] ${getStatusTextColor(
-                            groupPaymentStatus
-                          )}`}
-                        >
-                          {groupPaymentStatus}
-                        </Text>
-                      </View>
-                    )
-                  })()}
+                {/* AT-A-GLANCE STATS FOR THE WHOLE PACKAGE */}
+                <View className="flex-row mt-4">
+                  <StatCol label="START DATE" value={packageStartDate} />
+                  <StatDivider />
+                  <StatCol label="SESSIONS" value={String(totalSessions)} />
+                  <StatDivider />
+                  <StatCol label="BOOKED ON" value={packageCreatedDisplay} />
                 </View>
 
-                {/* 🔥 EXPANDED — SHOWN ONLY ON "Show More" CLICK:
-                    per-session date/time/status/feedback/edit, then
-                    shared package details (address / reference / notes) */}
+                {/* EXPANDED — boxed the same way as the single card's details panel:
+                    each session is its own small white card inside the gray wrapper,
+                    then the shared package info (address / reference / notes) at the end */}
                 {isGroupExpanded && (
-                  <View className="mt-2 pt-3 border-t border-gray-100">
+                  <View className="mt-4 bg-gray-50 rounded-xl p-3">
                     {items.map((session, idx) => {
                       const sessionStart = new Date(session.start_from)
                       const sessionEnd = session.end_at ? new Date(session.end_at) : null
-                      const now = new Date()
-                      const diffInHours =
-                        (sessionStart.getTime() - now.getTime()) / (1000 * 60 * 60)
                       const sessionPaymentStatus =
                         session.transaction?.status || groupPaymentStatus
                       const paymentSucceeded =
                         sessionPaymentStatus?.toLowerCase() === 'succeeded'
-                      const canEditSession = diffInHours > 48 && paymentSucceeded
+                      const { canEdit: withinEditWindow, deadline: sessionEditDeadline } =
+                        getEditWindow(session.transaction || txn)
+                      const canEditSession = withinEditWindow && paymentSucceeded
                       const sessionStatus =
                         session.process || (session.status ? 'Completed' : 'In Progress')
+                      const sessionIsCompleted = sessionStatus?.toLowerCase() === 'completed'
+                      const sessionFeedback = feedbackMap[session.id]
 
                       const sDate = sessionStart.toLocaleDateString('en-IN', {
                         day: 'numeric',
@@ -798,198 +879,164 @@ const Bookings = () => {
                         : 'N/A'
 
                       const isSessionExpanded = expandedSessionId === session.id
+                      const sessionEditHint = canEditSession
+                        ? `Editable until ${formatDateTime(sessionEditDeadline)}`
+                        : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
 
                       return (
                         <View
                           key={`detail-${session.id}`}
-                          className="py-2 border-t border-gray-50"
+                          className="bg-white rounded-xl border border-gray-100 p-3 mb-2"
                         >
-                          <View className="flex-row justify-between items-center">
-                            <View>
-                              <Text className="text-gray-400 text-xs">
-                                Session {idx + 1}
-                              </Text>
-                              <Text className="text-gray-700 text-sm">{sDate}</Text>
-                            </View>
-
-                            <View>
-                              <Text className="text-gray-400 text-xs">Time</Text>
-                              <Text className="text-gray-700 text-sm">
-                                {sTime} - {eTime}
-                              </Text>
-                            </View>
-
-                            <View>
-                              <Text className="text-gray-400 text-xs">Status</Text>
-                              <Text className={`text-sm ${getStatusTextColor(sessionStatus)}`}>
-                                {sessionStatus}
-                              </Text>
+                          <View className="flex-row items-center">
+                            <StatCol label={`SESSION ${idx + 1}`} value={sDate} />
+                            <StatDivider />
+                            <StatCol label="TIME" value={`${sTime} - ${eTime}`} />
+                            <View className="pl-3">
+                              <StatusBadge status={sessionStatus} />
                             </View>
                           </View>
 
-                          {/* 🔥 FULL SESSION DETAIL — ONLY WHEN THIS SESSION IS EXPANDED */}
+                          {/* FULL SESSION DETAIL — ONLY WHEN THIS SESSION IS EXPANDED */}
                           {isSessionExpanded && (
-                            <View className="mt-3 pt-2 border-t border-gray-50">
-                              <Text className="text-gray-400 text-xs">Feedback</Text>
-                              {feedbackMap[session.id] ? (
+                            <View className="mt-3 pt-3 border-t border-gray-100">
+                              <Text className="text-[10px] font-semibold text-gray-400 tracking-wide mb-1">
+                                FEEDBACK
+                              </Text>
+                              {sessionFeedback ? (
                                 <View className="mb-3">
-                                  <Text className="text-gray-700 text-sm mb-2">
-                                    {feedbackMap[session.id].content}
+                                  <Text className="text-gray-700 text-sm mb-1">
+                                    {sessionFeedback.content}
                                   </Text>
-
                                   <Text className="text-gray-400 text-xs">
-                                    {feedbackMap[session.id].updated_at &&
-                                      feedbackMap[session.id].updated_at !== feedbackMap[session.id].created_at
+                                    {sessionFeedback.updated_at &&
+                                      sessionFeedback.updated_at !== sessionFeedback.created_at
                                       ? `Updated: ${formatFeedbackDate(
-                                        feedbackMap[session.id].created_at,
-                                        feedbackMap[session.id].updated_at
+                                        sessionFeedback.created_at,
+                                        sessionFeedback.updated_at
                                       )}`
                                       : `Created: ${formatFeedbackDate(
-                                        feedbackMap[session.id].created_at,
-                                        feedbackMap[session.id].updated_at
+                                        sessionFeedback.created_at,
+                                        sessionFeedback.updated_at
                                       )}`}
                                   </Text>
                                 </View>
                               ) : (
-                                <Text className="text-gray-400 text-xs mb-2">
+                                <Text className="text-gray-400 text-sm mb-3">
                                   No feedback yet
                                 </Text>
                               )}
 
-
-                              {session.process?.toLowerCase() === 'completed' ? (
-                                feedbackMap[session.id] ? (
-                                  <TouchableOpacity
-                                    onPress={() => openFeedbackModal(session)}
-                                    disabled={!canUpdateFeedback(feedbackMap[session.id])}
-                                  >
-                                    <Text
-                                      className={`font-semibold ${canUpdateFeedback(feedbackMap[session.id])
-                                        ? 'text-secondary'
-                                        : 'text-gray-400'
-                                        }`}
-                                    >
-                                      {canUpdateFeedback(feedbackMap[session.id])
-                                        ? 'Update Feedback'
-                                        : ' Update Feedback'}
-                                    </Text>
-                                  </TouchableOpacity>
+                              <View className="flex-row items-center">
+                                {sessionIsCompleted ? (
+                                  sessionFeedback ? (
+                                    <PillButton
+                                      label="Update Feedback"
+                                      onPress={() => openFeedbackModal(session)}
+                                      disabled={!canUpdateFeedback(sessionFeedback)}
+                                    />
+                                  ) : (
+                                    <PillButton
+                                      label="Give Feedback"
+                                      onPress={() => openFeedbackModal(session)}
+                                      filled
+                                    />
+                                  )
                                 ) : (
-                                  <TouchableOpacity onPress={() => openFeedbackModal(session)}>
-                                    <Text className="text-secondary font-semibold">
-                                      Give Feedback
-                                    </Text>
-                                  </TouchableOpacity>
-                                )
-                              ) : (
-                                <TouchableOpacity
-                                  onPress={() =>
-                                    openEditModal(session, {
-                                      min: firstItem.package_start_date,
-                                      max: firstItem.package_end_date,
-                                    })
-                                  }
-                                  disabled={!canEditSession}
-                                >
-                                  <Text
-                                    className={`font-semibold ${canEditSession ? 'text-secondary' : 'text-gray-300'
-                                      }`}
-                                  >
-                                    Edit
-                                  </Text>
-                                </TouchableOpacity>
+                                  <PillButton
+                                    label="Edit"
+                                    onPress={() =>
+                                      openEditModal(session, {
+                                        min: firstItem.package_start_date,
+                                        max: firstItem.package_end_date,
+                                      })
+                                    }
+                                    disabled={!canEditSession}
+                                  />
+                                )}
+                              </View>
+
+                              {/* 🔥 2-HOUR EDIT WINDOW HINT */}
+                              {!sessionIsCompleted && (
+                                <Text className="text-[11px] text-gray-400 mt-2">
+                                  {sessionEditHint}
+                                </Text>
                               )}
                             </View>
                           )}
 
-                          {/* 🔥 SINGLE SHOW MORE/LESS — BOTTOM OF THE DETAIL DATA,
-                              SAME PLACEMENT STYLE AS THE PACKAGE-LEVEL TOGGLE */}
                           <TouchableOpacity
                             onPress={() =>
                               setExpandedSessionId(isSessionExpanded ? null : session.id)
                             }
-                            className="mt-3 items-end"
+                            className="mt-3 pt-2 border-t border-gray-50 items-center"
                           >
-                            <Text className="text-secondary font-semibold">
-                              {isSessionExpanded ? 'Show Less ▲' : 'Show More ▼'}
+                            <Text className="text-secondary font-semibold text-xs">
+                              {isSessionExpanded ? 'Show less ▲' : 'Show more ▼'}
                             </Text>
                           </TouchableOpacity>
                         </View>
                       )
                     })}
 
-                    <View className="mt-4">
-                      <Text className="text-gray-400 text-xs">Address</Text>
-                      <Text className="text-gray-700 text-sm mb-2">
-                        {firstItem.address || 'N/A'}
-                      </Text>
+                    <View className="bg-white rounded-xl border border-gray-100 p-3">
+                      <DetailRow label="ADDRESS" value={firstItem.address || 'N/A'} />
 
                       {txn?.reference_number && (
-                        <>
-                          <Text className="text-gray-400 text-xs">Reference No</Text>
-                          <Text className="text-gray-700 text-sm mb-2">
-                            {txn.reference_number}
-                          </Text>
-                        </>
+                        <DetailRow label="REFERENCE NO" value={txn.reference_number} />
                       )}
 
-                      <Text className="text-gray-400 text-xs">Notes</Text>
-                      <Text className="text-gray-700 text-sm mb-3">
-                        {packageNotes}
+                      <Text className="text-[10px] font-semibold text-gray-400 tracking-wide mb-1">
+                        NOTES
                       </Text>
+                      <Text className="text-sm text-gray-700">{packageNotes}</Text>
                     </View>
                   </View>
                 )}
 
-                <View className="flex-row justify-between items-center mt-4">
-
-                  {groupPaymentStatus?.toLowerCase() === 'succeeded' && (
-                    <TouchableOpacity
-                      onPress={() => downloadInvoice(firstItem)}
-                      disabled={downloadingId === firstItem.id}
-                      className="text-secondary font-semibold"
-                    >
-                      <Text className="text-secondary font-semibold">
-                        {downloadingId === firstItem.id ? 'Downloading...' : 'Download Invoice'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                {/* ACTIONS */}
+                <View className="mt-4">
+                  <View className="flex-row items-center">
+                    {groupPaymentStatus?.toLowerCase() === 'succeeded' && (
+                      <PillButton
+                        label={downloadingId === firstItem.id ? 'Downloading...' : 'Invoice'}
+                        onPress={() => downloadInvoice(firstItem)}
+                        disabled={downloadingId === firstItem.id}
+                      />
+                    )}
+                  </View>
 
                   <TouchableOpacity
                     onPress={() => toggleExpand(groupKey)}
-                    className="mt-3 items-center"
+                    className="mt-4 pt-3 border-t border-gray-100 items-center"
                   >
-                    <Text className="text-secondary font-semibold">
-                      {isGroupExpanded ? 'Show Less ▲' : 'Show More ▼'}
+                    <Text className="text-secondary font-semibold text-sm">
+                      {isGroupExpanded ? 'Show less ▲' : 'Show more ▼'}
                     </Text>
                   </TouchableOpacity>
-
                 </View>
               </View>
             )
           }
 
           // ======================================================
-          // 🔥 SINGLE (NON-GROUPED) BOOKING CARD — UNCHANGED
+          // 🔥 SINGLE (NON-GROUPED) BOOKING CARD
           // ======================================================
           const item = entry.item
           const txn = item.transaction
 
           const startDate = new Date(item.start_from)
           const endDate = item.end_at ? new Date(item.end_at) : null
-          const now = new Date()
-          const diffInMs = startDate.getTime() - now.getTime()
-          const diffInHours = diffInMs / (1000 * 60 * 60)
 
           // ✅ PAYMENT STATUS FROM API (RAW)
           const paymentStatus = txn?.status || 'N/A'
+          const paymentSucceeded = paymentStatus?.toLowerCase() === 'succeeded'
 
-          // const canEditAppointment = diffInHours > 48
-          const paymentSucceeded =
-            paymentStatus?.toLowerCase() === 'succeeded'
+          // 🔥 2-HOUR EDIT WINDOW, COUNTED FROM WHEN THE BOOKING WAS CREATED
+          const { canEdit: withinEditWindow, deadline: editDeadline } = getEditWindow(txn)
+          const canEditAppointment = withinEditWindow && paymentSucceeded
 
-          const canEditAppointment =
-            diffInHours > 48 && paymentSucceeded
+          const createdAtDisplay = formatDateTime(txn?.created_at)
 
           const formattedDate = startDate.toLocaleDateString('en-IN', {
             day: 'numeric',
@@ -1009,15 +1056,12 @@ const Bookings = () => {
             })
             : 'N/A'
 
-          // ✅ BOOKING STATUS (UNCHANGED)
+          // ✅ BOOKING STATUS
           let bookingStatus =
             item.process || (item.status ? 'Completed' : 'In Progress')
-
-
+          const bookingIsCompleted = bookingStatus?.toLowerCase() === 'completed'
 
           // ✅ FINAL AMOUNT
-          // const finalAmount = txn?.final_amount || item.amount
-
           const hasValidTransaction =
             txn &&
             txn.final_amount &&
@@ -1031,228 +1075,170 @@ const Bookings = () => {
           const formattedAmount =
             rawAmount && !isNaN(rawAmount) ? Number(rawAmount).toFixed(2) : null
 
+          const isSingleExpanded = expandedId === item.id
+          const singleNotes = item.description
+            ?.split('Notes:')[1]
+            ?.split('Package:')[0]
+            ?.trim() || 'No notes'
+          const singleFeedback = feedbackMap[item.id]
+
+          const editHintText = canEditAppointment
+            ? `Editable until ${formatDateTime(editDeadline)}`
+            : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
+
           return (
             <View
               key={item.id}
-              className="bg-white mb-5 p-4 rounded-2xl shadow shadow-slate-200 "
-            // style={{
-            //   shadowColor: '#000',
-            //   shadowOpacity: 0.08,
-            //   shadowRadius: 10,
-            //   elevation: 4,
-            // }}
+              className="bg-white mb-5 p-4 rounded-2xl shadow shadow-slate-200"
             >
 
-              {/* TITLE */}
-              <View className="flex-row justify-between items-center">
-                <View>
-                  <Text className="text-gray-900 font-semibold text-base">
+              {/* HEADER — just the title and its overall status, nothing else competing for attention */}
+              <View className="flex-row justify-between items-start">
+                <View className="flex-1 pr-3">
+                  <Text
+                    className="text-gray-900 font-bold text-base"
+                    numberOfLines={1}
+                  >
                     {item.title}
                   </Text>
 
-
-
-                  {feedbackMap[item.id] && (
-                    <Text className="text-yellow-500 text-base mt-1">
-                      {'★'.repeat(feedbackMap[item.id].rating)}
-                      {'☆'.repeat(5 - feedbackMap[item.id].rating)}
+                  {singleFeedback && (
+                    <Text className="text-yellow-500 text-sm mt-1">
+                      {'★'.repeat(singleFeedback.rating)}
+                      {'☆'.repeat(5 - singleFeedback.rating)}
                     </Text>
                   )}
                 </View>
+
+                <StatusBadge status={bookingStatus} />
               </View>
 
-              {/* PRICE */}
-              <View className="flex-row justify-between items-center mt-4">
-                {/* <Text className="text-2xl font-bold text-secondary">
-                  ${finalAmount}
-                </Text> */}
-
-                {shouldShowAmount && formattedAmount && (
-                  <Text className="text-2xl font-bold text-secondary">
-                    ${formattedAmount}
-                  </Text>
-                )}
-              </View>
-
-              {/* DATE + TIME + STATUS */}
-              <View className="flex-row justify-between mt-4">
-
+              {/* PRICE (left) + PAYMENT (right), separated by a divider from the stats below */}
+              <View className="flex-row justify-between items-center mt-4 pb-4 border-b border-gray-100">
                 <View>
-                  <Text className="text-gray-400 text-xs">Date</Text>
-                  <Text className="text-gray-700 text-sm">
-                    {formattedDate}
-                  </Text>
+                  {shouldShowAmount && formattedAmount && (
+                    <Text className="text-2xl font-bold text-gray-900">
+                      ${formattedAmount}
+                    </Text>
+                  )}
                 </View>
 
-                <View>
-                  <Text className="text-gray-400 text-xs">Time</Text>
-                  <Text className="text-gray-700 text-sm">
-                    {formattedStartTime} - {formattedEndTime}
-                  </Text>
-                </View>
-
-                <View>
-                  <Text className="text-gray-400 text-xs">Status</Text>
-                  <Text className={`text-sm ${getStatusTextColor(bookingStatus)}`}>
-                    {bookingStatus}
+                <View className="flex-row items-center">
+                  <View
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: getStatusDotColor(paymentStatus),
+                    }}
+                    className="mr-1.5"
+                  />
+                  <Text className="text-xs text-gray-500">
+                    Payment: <Text className="font-semibold text-gray-700">{paymentStatus}</Text>
                   </Text>
                 </View>
               </View>
 
-              {/* 🔥 PAYMENT STATUS (SEPARATE) */}
-              <View className="mt-2">
-                <Text className="text-gray-400 text-xs">Payment Status</Text>
-                <Text className={`text-sm ${getStatusTextColor(paymentStatus)}`}>
-                  {paymentStatus}
-                </Text>
+              {/* AT-A-GLANCE STATS — one row, three columns, always visible */}
+              <View className="flex-row mt-4">
+                <StatCol label="DATE" value={formattedDate} />
+                <StatDivider />
+                <StatCol label="TIME" value={`${formattedStartTime} - ${formattedEndTime}`} />
+                <StatDivider />
+                <StatCol label="BOOKED ON" value={createdAtDisplay} />
               </View>
 
-              {/* EXPANDED */}
-              {expandedId === item.id && (
-                <View className="mt-4 pt-3">
+              {/* EXPANDED DETAILS — boxed separately so it reads as "extra info", not more of the same */}
+              {isSingleExpanded && (
+                <View className="mt-4 bg-gray-50 rounded-xl p-4">
+                  <DetailRow label="ADDRESS" value={item.address || 'N/A'} />
 
-                  <Text className="text-gray-400 text-xs">Address</Text>
-                  <Text className="text-gray-700 text-sm mb-2">
-                    {item.address || 'N/A'}
-                  </Text>
-
-                  {/* 🔥 REFERENCE NUMBER */}
                   {txn?.reference_number && (
-                    <>
-                      <Text className="text-gray-400 text-xs">Reference No</Text>
-                      <Text className="text-gray-700 text-sm mb-2">
-                        {txn.reference_number}
-                      </Text>
-                    </>
+                    <DetailRow label="REFERENCE NO" value={txn.reference_number} />
                   )}
 
-                  <Text className="text-gray-400 text-xs">Notes</Text>
-                  <Text className="text-gray-700 text-sm mb-3">
-                    {item.description
-                      ?.split('Notes:')[1]
-                      ?.split('Package:')[0]
-                      ?.trim() || 'No notes'}
-                  </Text>
+                  <DetailRow label="NOTES" value={singleNotes} />
 
-                  {feedbackMap[item.id] ? (
-                    <View className="mt-3 p-3 bg-gray-50 rounded-lg">
-                      <Text className="text-gray-400 text-xs">Feedback</Text>
-                      <Text className="text-gray-700 text-sm mt-1">
-                        {feedbackMap[item.id].content}
+                  <Text className="text-[10px] font-semibold text-gray-400 tracking-wide mb-1">
+                    FEEDBACK
+                  </Text>
+                  {singleFeedback ? (
+                    <View className="bg-white rounded-lg p-3 border border-gray-100">
+                      <Text className="text-gray-700 text-sm">
+                        {singleFeedback.content}
                       </Text>
                       <Text className="text-gray-400 text-xs mt-2">
-                        {feedbackMap[item.id].updated_at &&
-                          feedbackMap[item.id].updated_at !== feedbackMap[item.id].created_at
+                        {singleFeedback.updated_at &&
+                          singleFeedback.updated_at !== singleFeedback.created_at
                           ? `Updated: ${formatFeedbackDate(
-                            feedbackMap[item.id].created_at,
-                            feedbackMap[item.id].updated_at
+                            singleFeedback.created_at,
+                            singleFeedback.updated_at
                           )}`
                           : `Created: ${formatFeedbackDate(
-                            feedbackMap[item.id].created_at,
-                            feedbackMap[item.id].updated_at
+                            singleFeedback.created_at,
+                            singleFeedback.updated_at
                           )}`}
                       </Text>
                     </View>
                   ) : (
-                    <Text className="text-gray-400 text-xs mt-2">
-                      No feedback yet
-                    </Text>
+                    <Text className="text-gray-400 text-sm">No feedback yet</Text>
                   )}
 
-
-                  <Text className="text-xs text-gray-400 mt-2">
-                    Appointment ID: #{item.id}
+                  <Text className="text-[11px] text-gray-400 mt-3">
+                    Booking ID #{item.id}
                   </Text>
-
                 </View>
               )}
 
-
-
-              <View className="flex-row justify-between items-center mt-4">
-
-
-
-                {/* {item.process?.toLowerCase() === 'completed' ? (
-                  <TouchableOpacity
-                    onPress={() => openFeedbackModal(item)}
-                  >
-                    <Text className='text-secondary font-semibold'>
-                      {feedbackMap[item.id] ? 'Update Feedback' : 'Give Feedback'}
-                    </Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    onPress={() => openEditModal(item)}
-                    disabled={!canEditAppointment}
-                  >
-                    <Text
-                      className={`font-semibold ${canEditAppointment ? 'text-secondary' : 'text-gray-300'
-                        }`}
-                    >
-                      Edit
-                    </Text>
-                  </TouchableOpacity>
-                )} */}
-
-                {item.process?.toLowerCase() === 'completed' ? (
-                  feedbackMap[item.id] ? (
-                    <TouchableOpacity
-                      onPress={() => openFeedbackModal(item)}
-                      disabled={!canUpdateFeedback(feedbackMap[item.id])}
-                    >
-                      <Text
-                        className={`font-semibold ${canUpdateFeedback(feedbackMap[item.id])
-                          ? 'text-secondary'
-                          : 'text-gray-400'
-                          }`}
-                      >
-                        Update Feedback
-                      </Text>
-                    </TouchableOpacity>
+              {/* ACTIONS */}
+              <View className="mt-4">
+                <View className="flex-row items-center">
+                  {bookingIsCompleted ? (
+                    singleFeedback ? (
+                      <PillButton
+                        label="Update Feedback"
+                        onPress={() => openFeedbackModal(item)}
+                        disabled={!canUpdateFeedback(singleFeedback)}
+                      />
+                    ) : (
+                      <PillButton
+                        label="Give Feedback"
+                        onPress={() => openFeedbackModal(item)}
+                        filled
+                      />
+                    )
                   ) : (
-                    <TouchableOpacity onPress={() => openFeedbackModal(item)}>
-                      <Text className="text-secondary font-semibold">
-                        Give Feedback
-                      </Text>
-                    </TouchableOpacity>
-                  )
-                ) : (
-                  <TouchableOpacity
-                    onPress={() => openEditModal(item)}
-                    disabled={!canEditAppointment}
-                  >
-                    <Text
-                      className={`font-semibold ${canEditAppointment ? 'text-secondary' : 'text-gray-300'
-                        }`}
-                    >
-                      Edit
-                    </Text>
-                  </TouchableOpacity>
+                    <PillButton
+                      label="Edit"
+                      onPress={() => openEditModal(item)}
+                      disabled={!canEditAppointment}
+                    />
+                  )}
+
+                  {paymentStatus?.toLowerCase() === 'succeeded' && (
+                    <PillButton
+                      label={downloadingId === item.id ? 'Downloading...' : 'Invoice'}
+                      onPress={() => downloadInvoice(item)}
+                      disabled={downloadingId === item.id}
+                    />
+                  )}
+                </View>
+
+                {/* 🔥 2-HOUR EDIT WINDOW HINT */}
+                {!bookingIsCompleted && (
+                  <Text className="text-[11px] text-gray-400 mt-2">
+                    {editHintText}
+                  </Text>
                 )}
 
-                {paymentStatus?.toLowerCase() === 'succeeded' && (
-                  <TouchableOpacity
-                    onPress={() => downloadInvoice(item)}
-                    disabled={downloadingId === item.id}
-                    className="text-secondary font-semibold"
-                  >
-                    <Text className="text-secondary font-semibold">
-                      {downloadingId === item.id ? 'Downloading...' : 'Download Invoice'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {/* SHOW MORE BUTTON */}
                 <TouchableOpacity
                   onPress={() => toggleExpand(item.id)}
-                  className="mt-3 items-center"
+                  className="mt-4 pt-3 border-t border-gray-100 items-center"
                 >
-                  <Text className="text-secondary font-semibold">
-                    {expandedId === item.id ? 'Show Less ▲' : 'Show More ▼'}
+                  <Text className="text-secondary font-semibold text-sm">
+                    {isSingleExpanded ? 'Show less ▲' : 'Show more ▼'}
                   </Text>
                 </TouchableOpacity>
-
               </View>
             </View>
           )
