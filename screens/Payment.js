@@ -203,6 +203,9 @@ const Payment = ({ route, navigation }) => {
   const createAppointment = async () => {
     setLoading(true)
 
+    const isSessionBooking = (appointmentData?.[0]?.session_dates?.length || 0) > 0
+  const items = isSessionBooking ? appointmentData.slice(0, 1) : appointmentData
+
     const payload = {
 
       amount: totalAmount,
@@ -211,10 +214,12 @@ const Payment = ({ route, navigation }) => {
       coins: useCoins ? coinDiscount : 0,
       coupen_number: appliedCoupon || '',
       coupen_id: appliedCouponId || null,
-      booking_service_ids: appointmentData.flatMap(item => item.booking_ids || []),
-      booking_address_id: selectedAddress?.id,
+      // booking_service_ids: appointmentData.flatMap(item => item.booking_ids || []),
+          booking_service_ids: [...new Set(appointmentData.flatMap((item) => item.booking_ids || []))],
 
-      data: appointmentData.map((item) => ({
+      booking_address_id: selectedAddress?.id,
+      
+      data: items.map((item) => ({
 
         title: item.package_names?.join(', ') || '',
         address: selectedAddress.address,
@@ -224,6 +229,8 @@ const Payment = ({ route, navigation }) => {
         startTime: item.startTime,
         endTime: item.endTime,
         assigned_to_usernames: item.assigned_to_usernames || [],
+        session_dates: item.session_dates || [],
+         assigned_employes: item.assigned_employes || [],
         location: {
           latitude: Number(selectedAddress.lat),
           longitude: Number(selectedAddress.lon),

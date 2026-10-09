@@ -54,6 +54,7 @@ const Basket = () => {
 
       const text = await res.text()
       const data = JSON.parse(text)
+      
 
       if (data.status === 200) {
         const cleanedData = data.data.map(item => {

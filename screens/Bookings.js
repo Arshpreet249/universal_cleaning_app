@@ -22,6 +22,26 @@ import * as Sharing from 'expo-sharing'
 // 🔥 HOW LONG (IN HOURS) AFTER A BOOKING IS CREATED THAT THE USER MAY STILL EDIT IT
 const EDIT_WINDOW_HOURS = 2
 
+// 🔥 ASSIGNED EMPLOYEE NAME(S) FROM appointment.assigned_to
+const getAssignedNames = (assignedTo) => {
+  if (!Array.isArray(assignedTo) || assignedTo.length === 0) return 'Not assigned'
+ 
+  return assignedTo
+    .map((a) => {
+      if (typeof a === 'string' || typeof a === 'number') return String(a)
+      const fullName = [a?.first_name, a?.last_name].filter(Boolean).join(' ')
+      return (
+        a?.full_name ||
+        a?.name ||
+        a?.employee_name ||
+        fullName ||
+        a?.username ||
+        'Employee'
+      )
+    })
+    .join(', ')
+}
+
 // 🔥 STATUS PALETTE AS A PILL/BADGE FOR CLEANER SCANNING AT A GLANCE
 const getStatusBadgeStyle = (status) => {
   switch (status?.toLowerCase()) {
@@ -264,8 +284,8 @@ const Bookings = () => {
       })
 
       const data = await response.json()
-      // console.log('Appointments data:', data)
-
+      console.log('Appointments data:', data)
+  console.log('ASSIGNED_TO:', data.appointments?.map((appt) => appt.assigned_to))
 
       // 🔥 TRANSACTION MAP
       const transactionsMap = {}
@@ -897,6 +917,13 @@ const Bookings = () => {
                             </View>
                           </View>
 
+                              {/* 🔥 ASSIGNED EMPLOYEE FOR THIS SESSION */}
+                          <View className="mt-3">
+                            <StatCol
+                              label="ASSIGNED TO"
+                              value={getAssignedNames(session.assigned_to)}
+                            />
+                          </View>
                           {/* FULL SESSION DETAIL — ONLY WHEN THIS SESSION IS EXPANDED */}
                           {isSessionExpanded && (
                             <View className="mt-3 pt-3 border-t border-gray-100">
@@ -1148,6 +1175,10 @@ const Bookings = () => {
                 <StatCol label="BOOKED ON" value={createdAtDisplay} />
               </View>
 
+              <View className="mt-4">
+                <StatCol label="ASSIGNED TO" value={getAssignedNames(item.assigned_to)} />
+              </View>
+              
               {/* EXPANDED DETAILS — boxed separately so it reads as "extra info", not more of the same */}
               {isSingleExpanded && (
                 <View className="mt-4 bg-gray-50 rounded-xl p-4">

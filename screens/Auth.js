@@ -77,10 +77,18 @@ const Auth = () => {
   }, [])
 
 
-  const handleChange = (key, value) => {
-    setFormData(prev => ({ ...prev, [key]: value }))
-  }
+  // const handleChange = (key, value) => {
+  //   setFormData(prev => ({ ...prev, [key]: value }))
+  // }
 
+    const sanitizeMobile = (value) => value.replace(/[^0-9]/g, '')
+
+  const handleChange = (key, value) => {
+    setFormData(prev => ({
+      ...prev,
+      [key]: key === 'mobile' ? sanitizeMobile(value) : value
+    }))
+  }
 
   // ================= OTP HANDLERS =================
   const handleOtpChange = (value, index, type = 'register') => {
@@ -111,11 +119,15 @@ const Auth = () => {
   const getResetOtpValue = () => resetOtpArray.join('')
 
 
+
   // ================= REGISTER =================
   const handleRegister = async () => {
     if (formData.password !== formData.confirm_password) {
       return Alert.alert('Error', 'Passwords do not match')
     }
+    if (!/^[0-9]{10}$/.test(formData.mobile)) {
+  return Alert.alert('Error', 'Enter a valid mobile number')
+}
 
     setLoading(true)
     try {
@@ -130,14 +142,14 @@ const Auth = () => {
 
       const data = await res.json()
       console.log("data>>>>>>>>>>>>>>>>>>>>", data)
-
+      
       if (res.ok) {
         Alert.alert('Success', 'OTP sent to email')
         setStep('otp')
       } else {
         Alert.alert('Error', data.error)
       }
-    } catch {
+    } catch (error) {
       console.log('REGISTER ERROR:', error)
       Alert.alert('Error', 'Registration failed')
     }
@@ -189,13 +201,22 @@ const Auth = () => {
   const handleLogin = async () => {
     setLoading(true)
     try {
+      const rawId = (formData.username || formData.email).trim()
+    const identifier = /^[+\d\s-]+$/.test(rawId)
+      ? rawId.replace(/[^0-9]/g, '')
+      : rawId
       const res = await fetch(`${REACT_APP_HOST_API_URL}/auth/login/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: formData.username || formData.email,
-          password: formData.password
-        })
+        
+        // body: JSON.stringify({
+        //   identifier: formData.username || formData.email,
+        //   password: formData.password
+        // })
+         body: JSON.stringify({
+        identifier,
+        password: formData.password
+      })
       })
 
       const data = await res.json()
@@ -251,7 +272,7 @@ const Auth = () => {
       } else {
         Alert.alert('Error', data.error)
       }
-    } catch {
+    } catch (error) {
       Alert.alert('Error', 'OTP failed')
       console.log('eror', error)
     }
@@ -313,7 +334,7 @@ const Auth = () => {
       } else {
         Alert.alert('Error', data.error)
       }
-    } catch {
+    } catch (error) {
       Alert.alert('Error', 'Request failed')
     }
     setLoading(false)
@@ -354,7 +375,7 @@ const Auth = () => {
         Alert.alert('Error', data.error)
         console.log(data.error)
       }
-    } catch {
+    } catch (error) {
       Alert.alert('Error', 'Reset failed')
       console.log(error)
     }
@@ -425,7 +446,9 @@ const Auth = () => {
               <TextInput placeholderTextColor="#6B7280" placeholder="Username" style={styles.input}
                 onChangeText={(t) => handleChange('username', t)}
               />
-              <TextInput placeholderTextColor="#6B7280" placeholder="Phone" style={styles.input}
+              <TextInput
+               placeholderTextColor="#6B7280" placeholder="Phone" style={styles.input}
+               value={formData.mobile} keyboardType="number-pad" 
                 onChangeText={(t) => handleChange('mobile', t)}
               />
 
