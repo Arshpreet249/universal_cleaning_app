@@ -22,6 +22,7 @@ import * as Sharing from 'expo-sharing'
 // 🔥 HOW LONG (IN HOURS) AFTER A BOOKING IS CREATED THAT THE USER MAY STILL EDIT IT
 const EDIT_WINDOW_HOURS = 2
 
+const EDIT_WINDOW_MODE = 'before_start'
 // 🔥 ASSIGNED EMPLOYEE NAME(S) FROM appointment.assigned_to
 const getAssignedNames = (assignedTo) => {
   if (!Array.isArray(assignedTo) || assignedTo.length === 0) return 'Not assigned'
@@ -164,14 +165,40 @@ const formatDateTime = (dateStr) => {
 
 // 🔥 EDIT WINDOW — USER CAN EDIT A BOOKING FOR EDIT_WINDOW_HOURS AFTER IT WAS CREATED
 // (i.e. after the transaction/booking was made), THEN THE EDIT BUTTON LOCKS
-const getEditWindow = (transaction) => {
-  const createdAt = transaction?.created_at
-  if (!createdAt) return { canEdit: false, deadline: null }
+// const getEditWindow = (transaction) => {
+//   const createdAt = transaction?.created_at
+//   if (!createdAt) return { canEdit: false, deadline: null }
 
-  const created = new Date(createdAt)
-  const deadline = new Date(created.getTime() + EDIT_WINDOW_HOURS * 60 * 60 * 1000)
+//   const created = new Date(createdAt)
+//   const deadline = new Date(created.getTime() + EDIT_WINDOW_HOURS * 60 * 60 * 1000)
 
+//   return { canEdit: new Date() < deadline, deadline }
+// }
+
+
+const getEditWindow = (appt, fallbackTxn = null) => {
+  const HOUR = 60 * 60 * 1000
+  let deadline = null
+
+  if (EDIT_WINDOW_MODE === 'before_start') {
+    if (!appt?.start_from) return { canEdit: false, deadline: null }
+    deadline = new Date(new Date(appt.start_from).getTime() - EDIT_WINDOW_HOURS * HOUR)
+  } else {
+    const createdAt = appt?.created_at || fallbackTxn?.created_at
+    if (!createdAt) return { canEdit: false, deadline: null }
+    deadline = new Date(new Date(createdAt).getTime() + EDIT_WINDOW_HOURS * HOUR)
+  }
+
+  if (isNaN(deadline.getTime())) return { canEdit: false, deadline: null }
   return { canEdit: new Date() < deadline, deadline }
+}
+
+// 🔥 HINT TEXT
+const getEditHint = (canEdit, deadline) => {
+  if (canEdit) return `Editable until ${formatDateTime(deadline)}`
+  return EDIT_WINDOW_MODE === 'before_start'
+    ? `Edit window closed (${EDIT_WINDOW_HOURS} hrs before session)`
+    : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
 }
 
 // 🔥 GROUP APPOINTMENTS THAT SHARE A related_appointments ID (PACKAGE BOOKINGS)
@@ -874,9 +901,13 @@ const Bookings = () => {
                         session.transaction?.status || groupPaymentStatus
                       const paymentSucceeded =
                         sessionPaymentStatus?.toLowerCase() === 'succeeded'
+                      // const { canEdit: withinEditWindow, deadline: sessionEditDeadline } =
+                      //   getEditWindow(session.transaction || txn)
+                      // const canEditSession = withinEditWindow && paymentSucceeded
+
                       const { canEdit: withinEditWindow, deadline: sessionEditDeadline } =
-                        getEditWindow(session.transaction || txn)
-                      const canEditSession = withinEditWindow && paymentSucceeded
+                       getEditWindow(session, session.transaction || txn)
+                         const canEditSession = withinEditWindow && paymentSucceeded
                       const sessionStatus =
                         session.process || (session.status ? 'Completed' : 'In Progress')
                       const sessionIsCompleted = sessionStatus?.toLowerCase() === 'completed'
@@ -899,10 +930,10 @@ const Bookings = () => {
                         : 'N/A'
 
                       const isSessionExpanded = expandedSessionId === session.id
-                      const sessionEditHint = canEditSession
-                        ? `Editable until ${formatDateTime(sessionEditDeadline)}`
-                        : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
-
+                      // const sessionEditHint = canEditSession
+                      //   ? `Editable until ${formatDateTime(sessionEditDeadline)}`
+                      //   : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
+                      const sessionEditHint = getEditHint(canEditSession, sessionEditDeadline)
                       return (
                         <View
                           key={`detail-${session.id}`}
@@ -1060,7 +1091,8 @@ const Bookings = () => {
           const paymentSucceeded = paymentStatus?.toLowerCase() === 'succeeded'
 
           // 🔥 2-HOUR EDIT WINDOW, COUNTED FROM WHEN THE BOOKING WAS CREATED
-          const { canEdit: withinEditWindow, deadline: editDeadline } = getEditWindow(txn)
+          // const { canEdit: withinEditWindow, deadline: editDeadline } = getEditWindow(txn)
+          const { canEdit: withinEditWindow, deadline: editDeadline } = getEditWindow(item, txn)
           const canEditAppointment = withinEditWindow && paymentSucceeded
 
           const createdAtDisplay = formatDateTime(txn?.created_at)
@@ -1109,9 +1141,11 @@ const Bookings = () => {
             ?.trim() || 'No notes'
           const singleFeedback = feedbackMap[item.id]
 
-          const editHintText = canEditAppointment
-            ? `Editable until ${formatDateTime(editDeadline)}`
-            : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
+          // const editHintText = canEditAppointment
+          //   ? `Editable until ${formatDateTime(editDeadline)}`
+          //   : `Edit window closed (${EDIT_WINDOW_HOURS} hrs after booking)`
+
+          const editHintText = getEditHint(canEditAppointment, editDeadline)
 
           return (
             <View

@@ -76,7 +76,7 @@ const BookAppointment = () => {
   const [fromDate, setFromDate] = useState(new Date())
   const [date, setDate] = useState(new Date())
   const [extraDates, setExtraDates] = useState([]) // session mode: sessions after the first
-
+  const [selectedWeekdays, setSelectedWeekdays] = useState([])
   const [startTime, setStartTime] = useState(null)
   const [endTime, setEndTime] = useState(null)
 
@@ -94,6 +94,7 @@ const BookAppointment = () => {
   const [modalData, setModalData] = useState(null)
 
   const [isAutoAssigned, setIsAutoAssigned] = useState(false)
+  
 
   const todayStr = toDateStr(new Date())
   const fromStr = toDateStr(fromDate)
@@ -268,6 +269,70 @@ const BookAppointment = () => {
     setExtraDates((prev) => [...prev, dateStr].sort())
   }
 
+  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+// add every date falling on `weekday`, in date order, while respecting the limits
+const addWeekdayDates = (weekday, base) => {
+  const all = [fromStr, ...base]
+  const added = []
+  let skipped = 0
+
+  for (let d = addDays(fromStr, 1); d <= maxDate; d = addDays(d, 1)) {
+    if (parseDateStr(d).getDay() !== weekday) continue
+    if (all.includes(d)) continue
+    if (all.length >= totalSessions) {
+      skipped++
+      continue
+    }
+    if (
+      sessionsPerPeriod &&
+      all.filter((x) => periodIndex(x) === periodIndex(d)).length >= sessionsPerPeriod
+    ) {
+      skipped++
+      continue
+    }
+    all.push(d)
+    added.push(d)
+  }
+
+  return { added, skipped }
+}
+
+const toggleWeekday = (weekday) => {
+  if (selectedWeekdays.includes(weekday)) {
+    // unselect: remove every extra date on that weekday
+    setSelectedWeekdays((prev) => prev.filter((w) => w !== weekday))
+    const removed = extraDates.filter((d) => parseDateStr(d).getDay() === weekday)
+    setExtraDates((prev) => prev.filter((d) => parseDateStr(d).getDay() !== weekday))
+    setSelectedEmployeesByDate((prev) => {
+      const next = { ...prev }
+      removed.forEach((d) => delete next[d])
+      return next
+    })
+    return
+  }
+
+  const { added, skipped } = addWeekdayDates(weekday, extraDates)
+  if (added.length === 0) {
+    Alert.alert(
+      'No sessions added',
+      skipped > 0
+        ? 'Session limit reached for this package.'
+        : 'No available dates for this weekday in the validity period.'
+    )
+    return
+  }
+  setSelectedWeekdays((prev) => [...prev, weekday])
+  setExtraDates((prev) => [...prev, ...added].sort())
+
+  if (skipped > 0) {
+    Alert.alert(
+      'Some dates skipped',
+      `${added.length} session(s) added. ${skipped} date(s) skipped because of the package limit.`
+    )
+  }
+}
+
   /* ---------- HELPERS ---------- */
   const formatTime = (time) => {
     if (!time) return ''
@@ -425,6 +490,7 @@ const BookAppointment = () => {
         newToDate = selected
         setDate(selected)
         setExtraDates([]) // validity window moves with the first session
+        setSelectedWeekdays([])
       }
     }
 
@@ -724,9 +790,28 @@ const BookAppointment = () => {
         {isSession &&
           (startTime && endTime ? (
             <View className="bg-white rounded-2xl border border-blue-100 overflow-hidden mb-4">
-              <Text className="text-xs text-gray-500 px-4 pt-3">
-                Green = first session. Tap dates to add the remaining sessions.
-              </Text>
+           <Text className="text-xs text-gray-500 px-4 pt-3">
+             🟢 Green ➡️ first session.Tap dates, or pick weekdays to select all sessions on those days.
+           </Text>
+
+            <View className="flex-row justify-between px-3 pt-3 pb-1">
+               {WEEKDAYS.map((label, wd) => {
+                const active = selectedWeekdays.includes(wd)
+                return (
+                <TouchableOpacity
+                 key={label}
+                 onPress={() => toggleWeekday(wd)}
+                 className={`px-2.5 py-2 rounded-full border ${
+                 active ? 'bg-blue-600 border-blue-600' : 'bg-white border-gray-300'
+                  }`}
+                 >
+                 <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-gray-700'}`}>
+                 {label}
+                 </Text>
+                 </TouchableOpacity>
+                       )
+                     })}
+                  </View> 
               <Calendar
                 key={fromStr}
                 current={fromStr}
@@ -746,6 +831,7 @@ const BookAppointment = () => {
                 <TouchableOpacity
                   onPress={() => {
                     setExtraDates([])
+                     setSelectedWeekdays([])
                     setSelectedEmployeesByDate((prev) => {
                       const keep = {}
                       if (prev[fromStr]) keep[fromStr] = prev[fromStr]

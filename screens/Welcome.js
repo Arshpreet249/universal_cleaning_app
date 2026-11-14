@@ -29,7 +29,7 @@ const Welcome = () => {
     }, 4000)
 
     return () => clearTimeout(timer)
-  }, [])
+  }, [navigation, fadeAnim, scaleAnim])
 
   return (
     <View className="flex-1 bg-white justify-center items-center">

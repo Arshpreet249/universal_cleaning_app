@@ -155,9 +155,10 @@ export default function Profile() {
           <>
             <View className="flex-row items-center justify-between">
               <View className="p-4">
+            
                 <Text className="text-lg font-semibold text-gray-800">
-                  Welcome 👋 {user?.user?.full_name || 'User'}
-                </Text>
+                 Welcome 👋 {user?.user?.username}
+                 </Text>
                 <Text className="text-sm text-gray-500">
                   Manage your account & orders
                 </Text>

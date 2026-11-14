@@ -2,7 +2,7 @@
   "expo": {
     "name": "Universal HRA",
     "slug": "universal-hra",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "portrait",
     "icon": "./assets/custom-icon.png",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.universalhra.cleaningapp",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "We need your location to autofill your address.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "We use your location to improve service experience.",
@@ -45,7 +45,9 @@
       }
     },
     "plugins": [
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-sharing",
+      "expo-status-bar"
     ]
   }
 }
